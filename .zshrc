@@ -96,6 +96,10 @@ alias clean-arch\="~/scripts/clean-arch.sh"
 # 10.31.2026
 alias storage="~/scripts/storage-tui.sh"
 
+#11.19.2026
+alias woff="echo 'running woff2_compress...' && echo '=====' && woff2_compress" 
+#alias woff="woff2_compress"
+
 
 # ############################## AUTOSUGGESTIONS #########################
 
