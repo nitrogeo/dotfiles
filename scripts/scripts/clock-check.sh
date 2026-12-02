@@ -253,6 +253,7 @@ manual_set_flow() {
         manual_set_flow_retry "$month_input" "$day_input" "$year_input" "$hour_input" "$minute_input" "$norm_ampm"
         return $?
     fi
+    minute_input=$((10#$minute_input))
 
     # Build canonical representation (12-hour internal for display; 24-hour for GNU date)
     # We'll store 24-hour equivalent for validation and command use.
@@ -410,6 +411,7 @@ manual_set_flow_prefilled() {
         manual_set_flow_retry "$month_input" "$day_input" "$year_input" "$hour_input" "$minute_input" "$norm_ampm"
         return $?
     fi
+    minute_input=$((10#$minute_input))
 
     # Build and confirm same as main flow
     local hour_24=$hour_input

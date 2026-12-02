@@ -78,7 +78,7 @@ alias ff="fastfetch"
 alias hw="hwinfo --short"
 alias files="yazi"
 
-alias hothmount='sshfs nitro@192.168.1.154:/home/nitro ~/nebulon \
+alias hothmount='sshfs nitro@192.168.4.131:/home/nitro ~/nebulon \
 -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=3'
 
 alias hothunmount='fusermount3 -u ~/nebulon'
