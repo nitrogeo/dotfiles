@@ -124,3 +124,5 @@ ZSH_AUTOSUGGEST_USE_ASYNC=true
 # more idk 11.02.2026
 # Prevent Zsh from clearing the right prompt on execution
 setopt no_transient_rprompt
+[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+export PATH="$HOME/.config/yarn/global/node_modules/.bin:$PATH"
