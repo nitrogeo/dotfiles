@@ -211,23 +211,43 @@ hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
 -- Refer to https://wiki.hypr.land/configuring/core/config-options/
 hl.config({
     general = {
+        layout = "scrolling",
+
         gaps_in  = 5,
-        gaps_out = 20,
+        -- gaps_out = 20,
+        gaps_out = 10,
 
         border_size = 2,
 
+        -- col = {
+        --     active_border   = { colors = {"rgba(33ccffee)", "rgba(00ff99ee)"}, angle = 45 },
+        --     inactive_border = "rgba(595959aa)",
+        -- },
         col = {
-            active_border   = { colors = {"rgba(33ccffee)", "rgba(00ff99ee)"}, angle = 45 },
-            inactive_border = "rgba(595959aa)",
+            active_border   = { colors = {"rgba(72a9fcff)", "rgba(cd95f5ff)"}, angle = 45 },
+            inactive_border = "rgba(494D64aa)",
         },
 
         -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
-        resize_on_border = false,
+        resize_on_border = true,
 
         -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
         allow_tearing = false,
+    },
 
-        layout = "dwindle",
+    dwindle = {
+        preserve_split = true, -- "You probably want this"
+    },
+    scrolling = {
+        fullscreen_on_one_column = true,
+        column_width = 0.8,
+
+        focus_fit_method = 0,
+        follow_focus = true,
+        follow_min_visible = 0.5,
+        explicit_column_widths = 0.5,0.67,0.7,0.8,1.0,
+
+        -- direction = right,
     },
 
     decoration = {
