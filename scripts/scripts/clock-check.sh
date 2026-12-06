@@ -748,7 +748,7 @@ dry_run_flow() {
 # itself is the time source. Works when NTP is off/blocked, which is the
 # whole point of the original script for this no-battery laptop.
 fetch_http_time() {
-    curl -fsSI --max-time 10 https://google.com 2>/dev/null \
+    curl -fsSI --max-time 10 http://google.com 2>/dev/null \
         | awk -F': ' 'tolower($1) == "date" {print $2}' \
         | tr -d '\r'
 }

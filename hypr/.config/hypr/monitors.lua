@@ -3,12 +3,35 @@
 hl.monitor({
     output = "eDP-1",
     mode = "1366x768@60.06",
-    position = "1920x700",
-    scale = 1.0
-})
-hl.monitor({
-    output = "HDMI-A-1",
-    mode = "1920x1080@74.97",
     position = "0x0",
     scale = 1.0
+})
+
+hl.monitor({
+    output = "HDMI-A-1",
+    mode = "preferred",
+    position = "0x-1152",
+    scale = 0.6667
+})
+
+-- monitor=desc:Samsung Electric Company SAMSUNG,preferred,0x-1152,0.6667
+hl.monitor({
+    output = "Samsung Electric Company SAMSUNG",
+    mode = "preferred",
+    position = "0x-1152",
+    scale = 0.6667
+})
+
+hl.monitor({
+    output = "",
+    mode = "preferred",
+    position = "auto",
+    scale = 1.0
+})
+
+
+hl.config({
+    xwayland = {
+        force_zero_scaling = true,
+    },
 })

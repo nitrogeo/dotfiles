@@ -103,6 +103,8 @@ alias woff="echo 'running woff2_compress...' && echo '=====' && woff2_compress"
 # 11.30.2026
 alias trash="echo 'echoing \`du -sh ~/.local/share/Trash\`...' && echo '======' && du -sh ~/.local/share/Trash && echo "%%%%%%%%%%" && echo 'running \`trash-empty\`...' && echo '======' && trash-empty" 
 
+# 12.04.2026
+alias b="echo 'running btop...' && btop"
 
 # ############################## AUTOSUGGESTIONS #########################
 
