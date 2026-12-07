@@ -1,0 +1,58 @@
+/* bg */
+@define-color bg0     #04090e;
+@define-color bg1     #0d1824;
+@define-color bg2     #111e2b;
+@define-color bg3     #192838;
+@define-color bg4     #1e2e40;
+/* personal site bg */
+@define-color bg5     #24273a;
+
+
+/* foreground */
+@define-color fg      #cad3f5;
+@define-color fg2     #8bafd0;
+
+
+/* main colors */
+@define-color red     #e64557;
+@define-color orange  #f59e3b;
+@define-color yellow  #fdc92e;
+@define-color green   #59eb82;
+@define-color sky     #72a9fc;
+@define-color aqua    #6fced5;
+@define-color blue    #4980FF;
+@define-color purple  #cd95f5;
+@define-color pink    #F3ACE0;
+
+/* OG hyprland window outline gradient */
+@define-color top-left #72a9fcff;
+@define-color bottom-right #cd95f5ff;
+
+/* shades of grey lol */
+/* cold */
+@define-color grey0   #35353b;
+@define-color grey1   #222229;
+@define-color grey2   #15151c;
+/* warm? */
+@define-color grey0   #3b3935;
+@define-color grey1   #2a2926;
+@define-color grey2   #171614;
+
+
+
+/* personal site ref */
+  /* colors */
+  --bg: #24273a;
+  /* --text: #f6f6f6; */
+  --text: #cad3f5;
+  --text2: #8bafd0;
+  --grey: #2a2926;
+  /* ========== */
+  --accent1: #4980FF;
+  --accent2: #F3ACE0;
+  --accent3: #c6a0f6;
+  /* xxx more idk lol */
+  --accent4: #6fd596;
+  --accent5: #f9e2af;
+
+  
