@@ -1,3 +1,5 @@
+-- stolen from saneaspect btw lol
+
 -- M3 Standard scheme spatial
 hl.curve("md3_spatial_fast",    { type = "spring", mass = 1, stiffness = 600, dampening = 49 })
 hl.curve("md3_spatial_default", { type = "spring", mass = 1, stiffness = 300, dampening = 30 })

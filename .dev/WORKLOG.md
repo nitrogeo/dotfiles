@@ -16,9 +16,10 @@ Timeline of work on this repo. **Newest entries first.**
   - Same two files copied to a scratch dir without `.luarc.json`: **141** `undefined-global` warnings. With it: none.
   - Lua 5.5 is a valid value in 3.19.2 (changelog: "Support Lua 5.5", "Upgraded to Lua 5.5").
   - VS Code workspace storage confirmed the open folder is `.../hypr/.config/hypr`, so the workspace root was never the problem.
-- **Validation:** `code --list-extensions | grep -i lua` → `sumneko.lua`. Diagnostics on `hypr.lua` reduce to one real warning (line 245, `colors` gradient given an `integer`). **Not verified:** live completions inside the running VS Code window — needs a window reload.
+- **Follow-up added 02:36pm CST:** `"workspace.ignoreDir": ["./old-hypr-lua"]` in `.luarc.json`. Safe: nothing in the live config requires that folder (`hypr.lua` requires only `monitors`).
+- **Validation:** `code --list-extensions | grep -i lua` → `sumneko.lua`. `.luarc.json` parses as valid JSON. Workspace diagnostics went **59 problems in 5 files → 2 problems in 1 file**; the remaining two are real type mismatches in `hypr.lua` (line 248 `explicit_column_widths = 0.5,0.67,0.7,0.8,1.0` is a Lua comma list, so only `0.5` is assigned and the rest become array entries — the stub wants a string; line 265 `color = 0xee1a1a1a` where a string is expected). **Not verified:** live completions inside the running VS Code window — needs a window reload.
 - **Follow-ups:**
   - [ ] Reload the VS Code window to activate the extension.
-  - [ ] Optional: add `"workspace.ignoreDir": ["./old-hypr-lua"]` to `.luarc.json` — that stale folder produces ~58 of the 59 warnings.
+  - [ ] Decide whether to fix the two real warnings in `hypr.lua` (248, 265) or leave them.
 
 — Model: DeepSeek V4.1 Flash Free (opencode, provider: opencode)
