@@ -2,11 +2,24 @@
 
 
 
+---------------------------------
+---- MY PROGRAMS + variables ----
+---------------------------------
+
+-- manually re=-added these bc grok a chud lol
+
+-- Set programs that you use
+local terminal    = "kitty"
+local fileManager = "dolphin"
+-- local menu        = "hyprlauncher"
+local menu = "rofi -show run"
+
 
 -- ############### variables ###############
-
 -- See https://wiki.hypr.land/Configuring/Keywords/
 local mainMod = "SUPER" -- Sets "Windows" key as main modifier
+
+
 
 
 
