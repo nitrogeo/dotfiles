@@ -22,7 +22,7 @@
 		
 		"separator": "  ",
 		"key": {
-		  "width": 12
+		  "width": 13
 		}
 	},
 
@@ -109,13 +109,13 @@
     {
       "type": "memory",
       "key": "  RAM",
-      "format": "{used} / {total}"
+      "format": "{used} / {total} ({percentage})"
     },
     {
       "type": "disk",
       "key": "󰋊  Disk",
       "folders": "/",
-      "format": "{size-used} / {size-total}"
+      "format": "{size-used} / {size-total} ({size-percentage})"
     },
     {
       "type": "battery",
@@ -132,7 +132,7 @@
     { "type": "break" },
 
     { "type": "uptime",       "key": "⏻  Uptime" },
-    { "type": "terminalfont", "key": "🗛  Font" },
+    { "type": "terminalfont", "key": "🗛  TermFont" },
     { "type": "localip",      "key": "🖧  LAN IP" }
   ]
 }

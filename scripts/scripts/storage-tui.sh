@@ -15,6 +15,8 @@
 set -uo pipefail
 
 CLEAN="${STORAGE_CLEAN:-$HOME/scripts/storage-clean.sh}"
+SCAN="${STORAGE_SCAN:-$HOME/scripts/storage-scan.sh}"
+CONF="${STORAGE_PATHS_CONF:-$HOME/Documents/(01)-dev-git/@projects/@r2d2-linux/storage-management-megafix/config/scan-paths.conf}"
 
 command -v gum >/dev/null 2>&1 || { echo "gum is not installed (pacman -S gum)"; exit 1; }
 [[ -x "$CLEAN" ]] || { echo "missing: $CLEAN"; exit 1; }
@@ -26,7 +28,8 @@ header() {
   pct=$(df -h /  | awk 'NR==2{print $5}')
   gum style --border rounded --border-foreground 212 --padding "0 2" --margin "0 0 1 0" \
     "$(gum style --bold --foreground 212 'R2-D2 STORAGE TUI')" \
-    "" "Disk: $used used • $free free ($pct)"
+    "" "Disk: $used used • $free free ($pct)" \
+    "$(gum style --foreground 240 "Paths: ${CONF/#$HOME/~}")"
 }
 
 header
@@ -42,9 +45,12 @@ main_menu() {
   gum choose \
     --header "What do you want to do?" \
     --cursor.foreground 212 \
-    --height 12 \
+    --height 14 \
     "$h_review" \
     "  (og) Review only — list, deletes nothing" \
+    "  Configured paths — clean SAFE/REBUILDABLE (scan-paths.conf)" \
+    "  Quick scan — home only (read-only)" \
+    "  Full scan — everything (slow, read-only)" \
     "  (new) Growth graph — not built yet" \
     "$h_clean" \
     "  Quick safe clean — caches + dev (recommended)" \
@@ -65,6 +71,15 @@ while :; do
   case "$choice" in
     *──*)  continue ;;                          # heading row: reopen the menu
     "(og) Review"*)        CATS=(review); break ;;
+    "Configured paths"*)   CATS=(config); break ;;
+    "Quick scan"*)
+      gum spin --spinner dot --title "Scanning home (read-only)…" -- sleep 0.3
+      "$SCAN" --quick --no-report 2>&1 | gum pager
+      continue ;;
+    "Full scan"*)
+      gum spin --spinner dot --title "Scanning everything (read-only)…" -- sleep 0.3
+      "$SCAN" --no-report 2>&1 | gum pager
+      continue ;;
     "(new) Growth graph"*)
       gum style --foreground 240 "Growth graph is still a plan — docs/plan-self-service-cleaner.md"
       continue ;;
@@ -77,6 +92,7 @@ while :; do
 done
 
 args=()
+[[ -f "$CONF" ]] && args+=(--config "$CONF")
 for c in "${CATS[@]}"; do args+=(--category "$c"); done
 
 gum spin --spinner dot --title "Scanning (read-only)…" -- sleep 0.3

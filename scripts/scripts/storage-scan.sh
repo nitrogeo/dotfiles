@@ -16,6 +16,7 @@
 #    ./storage-scan.sh --system            # + /var /opt /usr journal lsof
 #    ./storage-scan.sh --min-size 100 --top 20
 #    ./storage-scan.sh --quick             # skip the slow find/deep scans
+#    ./storage-scan.sh --config FILE       # custom path list
 #    ./storage-scan.sh --no-report
 #
 #  Exit: 0 always unless bad arguments.
@@ -23,7 +24,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-DEFAULT_PROJECT_DIR="$HOME/Documents/(01)-dev-git/@projects/storage-management-megafix"
+DEFAULT_PROJECT_DIR="$HOME/Documents/(01)-dev-git/@projects/@r2d2-linux/storage-management-megafix"
 PROJECT_DIR="${STORAGE_MEGAFIX_DIR:-$DEFAULT_PROJECT_DIR}"
 # If the project dir is missing, fall back to the script-relative layout
 # (useful while the scripts still live inside the project).
@@ -31,6 +32,10 @@ if [[ ! -d "$PROJECT_DIR/config" ]]; then
   candidate="$(cd -- "$SCRIPT_DIR/.." && pwd)"
   [[ -d "$candidate/config" ]] && PROJECT_DIR="$candidate"
 fi
+
+# Path config: what to scan and what the cleaner may touch. Resolved after
+# argument parsing so --config can override it.
+CONFIG_FILE="${STORAGE_PATHS_CONF:-}"
 
 MIN_SIZE_MB=50
 TOP_N=15
@@ -40,7 +45,7 @@ REPORT=1
 REPORT_DIR="$PROJECT_DIR/reports"
 
 usage() {
-  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 
 Options:
@@ -48,13 +53,15 @@ Options:
   --min-size MB       Hide anything smaller than MB (default: 50)
   --top N             Show at most N entries per section (default: 15)
   --quick             Skip slow large-file scan + deep system scans
-  --report-dir DIR     Where to write reports (default: <project>/reports)
+  --report-dir DIR    Where to write reports (default: <project>/reports)
+  --config FILE       Path config (default: <project>/config/scan-paths.conf)
   --no-report         Do not write a report file
   -h, --help          This help
 
 Environment:
   STORAGE_MEGAFIX_DIR  Project dir for config/reports/logs
-                       (default: ~/Documents/(01)-dev-git/@projects/storage-management-megafix)
+                       (default: ~/Documents/(01)-dev-git/@projects/@r2d2-linux/storage-management-megafix)
+  STORAGE_PATHS_CONF   Path config file (same as --config)
 EOF
 }
 
@@ -74,11 +81,25 @@ while (( $# )); do
                     TOP_N="$2"; shift ;;
     --report-dir)   [[ $# -ge 2 ]] || die "--report-dir needs a value"
                     REPORT_DIR="$2"; shift ;;
+    --config)       [[ $# -ge 2 ]] || die "--config needs a value"
+                    CONFIG_FILE="$2"; shift ;;
     -h|--help)      usage; exit 0 ;;
     *)              die "unknown option: $1 (try --help)" ;;
   esac
   shift
 done
+
+# Resolve the path config: explicit > project > script-relative > user config.
+if [[ -z "$CONFIG_FILE" ]]; then
+  for c in \
+    "$PROJECT_DIR/config/scan-paths.conf" \
+    "$(cd -- "$SCRIPT_DIR/.." 2>/dev/null && pwd)/config/scan-paths.conf" \
+    "$HOME/.config/storage-megafix/scan-paths.conf"; do
+    [[ -f "$c" ]] && { CONFIG_FILE="$c"; break; }
+  done
+else
+  [[ -f "$CONFIG_FILE" ]] || die "config not found: $CONFIG_FILE"
+fi
 
 MIN_BYTES=$(( MIN_SIZE_MB * 1024 * 1024 ))
 [[ "$MIN_BYTES" -gt 0 ]] || MIN_BYTES=1
@@ -138,7 +159,10 @@ scan_dirs() {
   "${DU_CMD[@]}" -x -d "$depth" -B1 -- "$path" 2>/dev/null > "$tmp"
 
   local total
-  total=$("${DU_CMD[@]}" -s -B1 -- "$path" 2>/dev/null | cut -f1)
+  # du -d1 already prints the total for the root as the last line; reuse it
+  # instead of walking the tree a second time.
+  total=$(awk -F'\t' -v root="$path" '$2 == root { print $1 }' "$tmp")
+  [[ -n "${total:-}" ]] || total=$("${DU_CMD[@]}" -s -B1 -- "$path" 2>/dev/null | cut -f1)
   if [[ -n "${total:-}" ]] && (( total >= MIN_BYTES )); then
     printf '  %-12s %s %s\n' "$(human "$total")" "$(disp_path "$path")" "${DIM}(total)${RST}"
   fi
@@ -207,6 +231,46 @@ scan_files() {
 # ---------------------------------------------------------------------------
 RECLAIMABLE=0
 
+# ---------------------------------------------------------------------------
+# Path config (config/scan-paths.conf)
+# ---------------------------------------------------------------------------
+CFG_PATH=(); CFG_CLASS=(); CFG_DESC=(); CFG_GUARD=(); CFG_KEEP=()
+
+trim() { printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
+
+# Expand ~ and globs, one match per line. compgen keeps paths with spaces
+# (e.g. "ond9fhfl.Default (release)") intact.
+cfg_resolve() {
+  local p="$1"
+  case "$p" in
+    "~")   p="$HOME" ;;
+    "~/"*) p="$HOME/${p#\~/}" ;;
+  esac
+  if [[ "$p" == *'*'* || "$p" == *'?'* || "$p" == *'['* ]]; then
+    compgen -G "$p" 2>/dev/null || true
+  else
+    [[ -e "$p" ]] && printf '%s\n' "$p"
+  fi
+}
+
+load_config() {
+  CFG_PATH=(); CFG_CLASS=(); CFG_DESC=(); CFG_GUARD=(); CFG_KEEP=()
+  [[ -n "$CONFIG_FILE" && -f "$CONFIG_FILE" ]] || return 1
+  local line p cls desc guard keep
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"
+    line="$(trim "$line")"
+    [[ -z "$line" ]] && continue
+    IFS='|' read -r p cls desc guard keep <<< "$line"
+    p="$(trim "$p")"; cls="$(trim "$cls")"; desc="$(trim "$desc")"
+    guard="$(trim "$guard")"; keep="$(trim "$keep")"
+    [[ -z "$p" ]] && continue
+    CFG_PATH+=("$p"); CFG_CLASS+=("${cls:-REVIEW}")
+    CFG_DESC+=("${desc:-$p}"); CFG_GUARD+=("$guard"); CFG_KEEP+=("$keep")
+  done < "$CONFIG_FILE"
+  (( ${#CFG_PATH[@]} > 0 ))
+}
+
 paths() { printf '%s\n' "$@"; }
 
 # watch_item CLASS DESCRIPTION COMMAND...
@@ -265,13 +329,17 @@ if (( SYSTEM )); then
   DU_CMD=(du)
 else
   section "ROOT TOP-LEVEL"
-  note "(run with --system for a complete sudo scan of /)"
-  du -x -d1 -B1 -- / 2>/dev/null | sort -t $'\t' -k1,1nr | head -n "$TOP_N" |
-    while IFS=$'\t' read -r b p; do
-      (( b >= MIN_BYTES )) || continue
-      [[ "$p" == "/" ]] && continue
-      printf '  %-12s %s\n' "$(human "$b")" "$p"
-    done
+  if (( QUICK )); then
+    note "(skipped by --quick; run without --quick for the full / walk)"
+  else
+    note "(run with --system for a complete sudo scan of /)"
+    du -x -d1 -B1 -- / 2>/dev/null | sort -t $'\t' -k1,1nr | head -n "$TOP_N" |
+      while IFS=$'\t' read -r b p; do
+        (( b >= MIN_BYTES )) || continue
+        [[ "$p" == "/" ]] && continue
+        printf '  %-12s %s\n' "$(human "$b")" "$p"
+      done
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -279,29 +347,34 @@ fi
 # ---------------------------------------------------------------------------
 scan_dirs "HOME TOP-LEVEL" "$HOME" 1
 
-scan_each "USER DATA DIRECTORIES" \
-  "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads" "$HOME/Music" \
-  "$HOME/Pictures" "$HOME/Videos" "$HOME/Applications" "$HOME/appsgit" \
-  "$HOME/packettracer" "$HOME/Projects" "$HOME/scripts" "$HOME/dotfiles"
+if (( ! QUICK )); then
+  scan_each "USER DATA DIRECTORIES" \
+    "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads" "$HOME/Music" \
+    "$HOME/Pictures" "$HOME/Videos" "$HOME/Applications" "$HOME/appsgit" \
+    "$HOME/packettracer" "$HOME/Projects" "$HOME/scripts" "$HOME/dotfiles"
+fi
 
-scan_dirs "~/.local" "$HOME/.local" 2
-scan_dirs "~/.config" "$HOME/.config" 2
-scan_dirs "~/.cache" "$HOME/.cache" 2
-scan_dirs "~/.var + flatpak apps" "$HOME/.var" 2
+d2=2; (( QUICK )) && d2=1
+if (( ! QUICK )); then
+  scan_dirs "~/.local" "$HOME/.local" "$d2"
+  scan_dirs "~/.config" "$HOME/.config" "$d2"
+  scan_dirs "~/.cache" "$HOME/.cache" "$d2"
+  scan_dirs "~/.var + flatpak apps" "$HOME/.var" "$d2"
+fi
 
 # ---------------------------------------------------------------------------
 # Browsers
 # ---------------------------------------------------------------------------
-scan_each "BROWSER ROOTS" \
-  "$HOME/.zen" "$HOME/.config/zen" "$HOME/.cache/zen" \
-  "$HOME/.config/net.imput.helium" "$HOME/.cache/net.imput.helium" \
-  "$HOME/.mozilla" "$HOME/.cache/mozilla" \
-  "$HOME/.config/google-chrome" "$HOME/.cache/google-chrome" \
-  "$HOME/.config/chromium" "$HOME/.config/BraveSoftware" \
-  "$HOME/.config/vivaldi" "$HOME/.config/microsoft-edge" \
-  "$HOME/.floorp" "$HOME/.config/floorp"
-
 if (( ! QUICK )); then
+  scan_each "BROWSER ROOTS" \
+    "$HOME/.zen" "$HOME/.config/zen" "$HOME/.cache/zen" \
+    "$HOME/.config/net.imput.helium" "$HOME/.cache/net.imput.helium" \
+    "$HOME/.mozilla" "$HOME/.cache/mozilla" \
+    "$HOME/.config/google-chrome" "$HOME/.cache/google-chrome" \
+    "$HOME/.config/chromium" "$HOME/.config/BraveSoftware" \
+    "$HOME/.config/vivaldi" "$HOME/.config/microsoft-edge" \
+    "$HOME/.floorp" "$HOME/.config/floorp"
+
   scan_dirs "Zen profiles" "$HOME/.zen" 2
   scan_dirs "Helium profiles" "$HOME/.config/net.imput.helium" 1
   scan_dirs "Chrome profiles" "$HOME/.config/google-chrome" 1
@@ -311,13 +384,13 @@ fi
 # ---------------------------------------------------------------------------
 # Development / toolchains
 # ---------------------------------------------------------------------------
-scan_each "DEVELOPMENT / TOOLCHAINS" \
-  "$HOME/.nvm" "$HOME/.rustup" "$HOME/.cargo" "$HOME/go" \
-  "$HOME/.vscode" "$HOME/.lmstudio" "$HOME/.codex" \
-  "$HOME/.local/share/zed" "$HOME/.config/Code" "$HOME/.config/opencode" \
-  "$HOME/.local/share/opencode" "$HOME/.jdks" "$HOME/.cache/yay"
-
 if (( ! QUICK )); then
+  scan_each "DEVELOPMENT / TOOLCHAINS" \
+    "$HOME/.nvm" "$HOME/.rustup" "$HOME/.cargo" "$HOME/go" \
+    "$HOME/.vscode" "$HOME/.lmstudio" "$HOME/.codex" \
+    "$HOME/.local/share/zed" "$HOME/.config/Code" "$HOME/.config/opencode" \
+    "$HOME/.local/share/opencode" "$HOME/.jdks" "$HOME/.cache/yay"
+
   scan_dirs "Steam" "$HOME/.local/share/Steam" 2
   scan_dirs "Bottles" "$HOME/.var/app/com.usebottles.bottles" 1
   scan_each "GAMES / APP RUNTIMES" \
@@ -328,16 +401,23 @@ fi
 # ---------------------------------------------------------------------------
 # Mail
 # ---------------------------------------------------------------------------
-scan_dirs "THUNDERBIRD" "$HOME/.thunderbird" 2
+if (( ! QUICK )); then
+  scan_dirs "THUNDERBIRD" "$HOME/.thunderbird" 2
+fi
 
 # ---------------------------------------------------------------------------
 # User-content breakdowns
 # ---------------------------------------------------------------------------
-scan_dirs "Documents subdirectories" "$HOME/Documents" 1
-scan_dirs "Pictures subdirectories" "$HOME/Pictures" 1
-scan_dirs "Downloads subdirectories" "$HOME/Downloads" 1
-scan_dirs "Videos subdirectories" "$HOME/Videos" 1
-scan_dirs "Music subdirectories" "$HOME/Music" 1
+if (( ! QUICK )); then
+  scan_dirs "Documents subdirectories" "$HOME/Documents" 1
+  scan_dirs "Pictures subdirectories" "$HOME/Pictures" 1
+  scan_dirs "Downloads subdirectories" "$HOME/Downloads" 1
+  scan_dirs "Videos subdirectories" "$HOME/Videos" 1
+  scan_dirs "Music subdirectories" "$HOME/Music" 1
+else
+  section "DETAIL SECTIONS"
+  note "(skipped by --quick: browsers, dev toolchains, mail, Documents/Pictures breakdowns)"
+fi
 
 # ---------------------------------------------------------------------------
 # Large files
@@ -378,89 +458,116 @@ fi
 # ---------------------------------------------------------------------------
 # Bloat watchlist
 # ---------------------------------------------------------------------------
-section "BLOAT WATCHLIST — known to grow on this machine"
-note "SAFE = cache, re-downloaded | REBUILDABLE = fetched/rebuilt | REVIEW = ask first | PROTECTED = never auto-delete"
-printf '  %-12s %-12s %s\n' "SIZE" "CLASS" "WHAT"
-rule
+section "CONFIGURED PATHS — what to scan and what may be cleaned"
 WATCH_TMP=$(mktemp) || WATCH_TMP=/dev/null
 
-watch_item SAFE "yay build cache" \
-  paths "$HOME/.cache/yay"
-watch_item SAFE "Spotify cache" \
-  paths "$HOME/.cache/spotify"
-watch_item SAFE "VS Code cached VSIX installers" \
-  paths "$HOME/.config/Code/CachedExtensionVSIXs"
-watch_item SAFE "Slack caches" \
-  paths "$HOME/.config/Slack/Cache" "$HOME/.config/Slack/Code Cache" \
-        "$HOME/.config/Slack/GPUCache" "$HOME/.config/Slack/Service Worker/CacheStorage" \
-        "$HOME/.config/Slack/logs"
-watch_item SAFE "Discord caches" \
-  paths "$HOME/.config/discord/Cache" "$HOME/.config/discord/Code Cache" \
-        "$HOME/.config/discord/GPUCache" "$HOME/.config/discord/logs" \
-        "$HOME/.config/discord/discord_asset_cache" "$HOME/.config/discord/component_crx_cache"
-watch_item SAFE "Obsidian caches" \
-  paths "$HOME/.config/obsidian/Cache" "$HOME/.config/obsidian/Code Cache" \
-        "$HOME/.config/obsidian/GPUCache"
-watch_item SAFE "Helium caches" \
-  find "$HOME/.config/net.imput.helium" -type d \
-       \( -name Cache -o -name 'Code Cache' -o -name GPUCache -o -name ShaderCache -o -name GrShaderCache \) \
-       -prune -print 2>/dev/null
-watch_item SAFE "Chrome caches" \
-  find "$HOME/.config/google-chrome" -type d \
-       \( -name Cache -o -name 'Code Cache' -o -name GPUCache -o -name ShaderCache -o -name GrShaderCache \) \
-       -prune -print 2>/dev/null
-watch_item SAFE "Firefox site Cache API" \
-  find "$HOME/.mozilla" -type d -path '*/storage/*/cache' -prune -print 2>/dev/null
-watch_item SAFE "Zen site Cache API" \
-  find "$HOME/.zen" -type d -path '*/storage/*/cache' -prune -print 2>/dev/null
-watch_item SAFE "Zen HTTP cache" \
-  paths "$HOME/.cache/zen"
-watch_item SAFE "Steam app/HTML cache" \
-  paths "$HOME/.local/share/Steam/appcache" "$HOME/.local/share/Steam/config/htmlcache"
-watch_item SAFE "Steam obsolete runtime" \
-  paths "$HOME/.local/share/Steam/ubuntu12_32/steam-runtime.old"
-watch_item SAFE "Trash" \
-  paths "$HOME/.local/share/Trash"
-watch_item SAFE "Pacman package cache" \
-  paths "/var/cache/pacman/pkg"
-watch_item SAFE "Pacman AUR/yay cache (root)" \
-  paths "/var/cache/yay"
+builtin_watchlist() {
+  note "No scan-paths.conf found; using the built-in watchlist."
+  watch_item SAFE "yay build cache" \
+    paths "$HOME/.cache/yay"
+  watch_item SAFE "Spotify cache" \
+    paths "$HOME/.cache/spotify"
+  watch_item SAFE "VS Code cached VSIX installers" \
+    paths "$HOME/.config/Code/CachedExtensionVSIXs"
+  watch_item SAFE "Slack caches" \
+    paths "$HOME/.config/Slack/Cache" "$HOME/.config/Slack/Code Cache" \
+          "$HOME/.config/Slack/GPUCache" "$HOME/.config/Slack/Service Worker/CacheStorage" \
+          "$HOME/.config/Slack/logs"
+  watch_item SAFE "Discord caches" \
+    paths "$HOME/.config/discord/Cache" "$HOME/.config/discord/Code Cache" \
+          "$HOME/.config/discord/GPUCache" "$HOME/.config/discord/logs" \
+          "$HOME/.config/discord/discord_asset_cache" "$HOME/.config/discord/component_crx_cache"
+  watch_item SAFE "Obsidian caches" \
+    paths "$HOME/.config/obsidian/Cache" "$HOME/.config/obsidian/Code Cache" \
+          "$HOME/.config/obsidian/GPUCache"
+  watch_item SAFE "Helium caches" \
+    find "$HOME/.config/net.imput.helium" -type d \
+         \( -name Cache -o -name 'Code Cache' -o -name GPUCache -o -name ShaderCache -o -name GrShaderCache \) \
+         -prune -print 2>/dev/null
+  watch_item SAFE "Chrome caches" \
+    find "$HOME/.config/google-chrome" -type d \
+         \( -name Cache -o -name 'Code Cache' -o -name GPUCache -o -name ShaderCache -o -name GrShaderCache \) \
+         -prune -print 2>/dev/null
+  watch_item SAFE "Firefox site Cache API" \
+    find "$HOME/.mozilla" -type d -path '*/storage/*/cache' -prune -print 2>/dev/null
+  watch_item SAFE "Zen site Cache API" \
+    find "$HOME/.zen" -type d -path '*/storage/*/cache' -prune -print 2>/dev/null
+  watch_item SAFE "Zen HTTP cache" \
+    paths "$HOME/.cache/zen"
+  watch_item SAFE "Steam app/HTML cache" \
+    paths "$HOME/.local/share/Steam/appcache" "$HOME/.local/share/Steam/config/htmlcache"
+  watch_item SAFE "Steam obsolete runtime" \
+    paths "$HOME/.local/share/Steam/ubuntu12_32/steam-runtime.old"
+  watch_item SAFE "Trash" \
+    paths "$HOME/.local/share/Trash"
+  watch_item SAFE "Pacman package cache" \
+    paths "/var/cache/pacman/pkg"
+  watch_item SAFE "Pacman AUR/yay cache (root)" \
+    paths "/var/cache/yay"
 
-watch_item REBUILDABLE "Zed agent registry (old versions)" \
-  paths "$HOME/.local/share/zed/external_agents/registry"
-watch_item REBUILDABLE "Zed extension build cache" \
-  paths "$HOME/.local/share/zed/extensions/work"
-watch_item REBUILDABLE "Zed Copilot cache" \
-  paths "$HOME/.local/share/zed/copilot"
-watch_item REVIEW "Codex downloaded packages" \
-  paths "$HOME/.codex/packages"
-watch_item REBUILDABLE "Go module cache" \
-  paths "$HOME/go/pkg/mod"
-watch_item REBUILDABLE "Cargo registry cache" \
-  paths "$HOME/.cargo/registry"
-watch_item REVIEW "Rust toolchains" \
-  paths "$HOME/.rustup/toolchains"
-watch_item REVIEW "nvm Node versions" \
-  paths "$HOME/.nvm/versions/node"
+  watch_item REBUILDABLE "Zed agent registry (old versions)" \
+    paths "$HOME/.local/share/zed/external_agents/registry"
+  watch_item REBUILDABLE "Zed extension build cache" \
+    paths "$HOME/.local/share/zed/extensions/work"
+  watch_item REBUILDABLE "Zed Copilot cache" \
+    paths "$HOME/.local/share/zed/copilot"
+  watch_item REVIEW "Codex downloaded packages" \
+    paths "$HOME/.codex/packages"
+  watch_item REBUILDABLE "Go module cache" \
+    paths "$HOME/go/pkg/mod"
+  watch_item REBUILDABLE "Cargo registry cache" \
+    paths "$HOME/.cargo/registry"
+  watch_item REVIEW "Rust toolchains" \
+    paths "$HOME/.rustup/toolchains"
+  watch_item REVIEW "nvm Node versions" \
+    paths "$HOME/.nvm/versions/node"
 
-watch_item REVIEW "Downloads (review, do not auto-delete)" \
-  paths "$HOME/Downloads"
-watch_item REVIEW "Screenshots (archive/compress)" \
-  paths "$HOME/Pictures/Screenshots"
-watch_item REVIEW "Thunderbird mail store (compact)" \
-  paths "$HOME/.thunderbird"
-watch_item REVIEW "Steam games" \
-  paths "$HOME/.local/share/Steam/steamapps/common"
-watch_item REVIEW "Bottles prefixes" \
-  paths "$HOME/.var/app/com.usebottles.bottles"
-watch_item REVIEW "Documents" \
-  paths "$HOME/Documents"
+  watch_item REVIEW "Downloads (review, do not auto-delete)" \
+    paths "$HOME/Downloads"
+  watch_item REVIEW "Screenshots (archive/compress)" \
+    paths "$HOME/Pictures/Screenshots"
+  watch_item REVIEW "Thunderbird mail store (compact)" \
+    paths "$HOME/.thunderbird"
+  watch_item REVIEW "Steam games" \
+    paths "$HOME/.local/share/Steam/steamapps/common"
+  watch_item REVIEW "Bottles prefixes" \
+    paths "$HOME/.var/app/com.usebottles.bottles"
+  watch_item REVIEW "Documents" \
+    paths "$HOME/Documents"
+}
 
-# Print the watchlist largest -> smallest.
+if load_config; then
+  note "config: $(disp_path "$CONFIG_FILE")  — edit it to add or reclassify paths"
+  note "SAFE = cache, re-downloaded | REBUILDABLE = fetched/rebuilt | REVIEW = ask first | PROTECTED = never auto-delete"
+  printf '  %-12s %-12s %s\n' "SIZE" "CLASS" "WHAT"
+  rule
+  i=0
+  while (( i < ${#CFG_PATH[@]} )); do
+    total=0
+    while IFS= read -r m; do
+      [[ -e "$m" ]] || continue
+      b=$(du -s -B1 -- "$m" 2>/dev/null | cut -f1); b=${b:-0}
+      total=$(( total + b ))
+    done < <(cfg_resolve "${CFG_PATH[$i]}")
+    if (( total >= MIN_BYTES )); then
+      printf '%s\t%s\t%s\t%s\n' "$total" "${CFG_CLASS[$i]}" "${CFG_DESC[$i]}" "${CFG_PATH[$i]}" >> "$WATCH_TMP"
+      case "${CFG_CLASS[$i]}" in
+        SAFE|REBUILDABLE) RECLAIMABLE=$(( RECLAIMABLE + total )) ;;
+      esac
+    fi
+    i=$(( i + 1 ))
+  done
+else
+  printf '  %-12s %-12s %s\n' "SIZE" "CLASS" "WHAT"
+  rule
+  builtin_watchlist
+fi
+
+# Print the list largest -> smallest.
 if [[ -s "$WATCH_TMP" ]]; then
   sort -t $'\t' -k1,1nr "$WATCH_TMP" |
-    while IFS=$'\t' read -r b class desc; do
-      printf '  %-12s %-12s %s\n' "$(human "$b")" "$class" "$desc"
+    while IFS=$'\t' read -r b class desc path; do
+      printf '  %-12s %-12s %s %s\n' "$(human "$b")" "$class" "$desc" "${DIM}$(disp_path "$path")${RST}"
     done
 fi
 rm -f -- "$WATCH_TMP" 2>/dev/null || true

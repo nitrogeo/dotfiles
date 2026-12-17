@@ -23,6 +23,7 @@
 #    ./storage-clean.sh --category system --system --apply
 #    ./storage-clean.sh --category review                 # list only
 #    ./storage-clean.sh --category custom --apply         # config/custom-steps.conf
+#    ./storage-clean.sh --category config --apply         # SAFE/REBUILDABLE from scan-paths.conf
 #
 #  Categories:
 #    caches   yay/Spotify/VS Code VSIX, Slack/Discord/Obsidian, browser caches
@@ -32,17 +33,19 @@
 #    trash    empty ~/.local/share/Trash (explicit only)
 #    review   list big user-data candidates; deletes NOTHING
 #    custom   run audited lines from config/custom-steps.conf
+#    config   clean SAFE / REBUILDABLE entries from config/scan-paths.conf
 #
 #  Environment:
 #    STORAGE_MEGAFIX_DIR  project dir for config/logs
-#                         (default: ~/Documents/(01)-dev-git/@projects/storage-management-megafix)
+#                         (default: ~/Documents/(01)-dev-git/@projects/@r2d2-linux/storage-management-megafix)
+#    STORAGE_PATHS_CONF   path config (same as --config)
 #
 #  Safety: --min-size (default 50M) skips tiny targets.
 # ============================================================================
 set -uo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-DEFAULT_PROJECT_DIR="$HOME/Documents/(01)-dev-git/@projects/storage-management-megafix"
+DEFAULT_PROJECT_DIR="$HOME/Documents/(01)-dev-git/@projects/@r2d2-linux/storage-management-megafix"
 PROJECT_DIR="${STORAGE_MEGAFIX_DIR:-$DEFAULT_PROJECT_DIR}"
 # If the project dir is missing, fall back to the script-relative layout.
 if [[ ! -d "$PROJECT_DIR/config" ]]; then
@@ -51,6 +54,7 @@ if [[ ! -d "$PROJECT_DIR/config" ]]; then
 fi
 CONFIG_DIR="$PROJECT_DIR/config"
 LOG_DIR="$PROJECT_DIR/logs"
+CONFIG_FILE="${STORAGE_PATHS_CONF:-}"
 
 APPLY=0
 ASSUME_YES=0
@@ -66,7 +70,7 @@ LOG_FILE=""
 CATEGORIES=()
 
 usage() {
-  sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 2; }
@@ -84,6 +88,8 @@ while (( $# )); do
     --min-size)     [[ $# -ge 2 ]] || die "--min-size needs a value"
                     is_uint "$2" || die "--min-size must be a number (MB)"
                     MIN_SIZE_MB="$2"; shift ;;
+    --config)       [[ $# -ge 2 ]] || die "--config needs a value"
+                    CONFIG_FILE="$2"; shift ;;
     -h|--help)      usage; exit 0 ;;
     *)              die "unknown option: $1 (try --help)" ;;
   esac
@@ -92,6 +98,18 @@ done
 
 MIN_BYTES=$(( MIN_SIZE_MB * 1024 * 1024 ))
 (( MIN_BYTES > 0 )) || MIN_BYTES=1
+
+# Resolve the path config: explicit > project > script-relative > user config.
+if [[ -z "$CONFIG_FILE" ]]; then
+  for c in \
+    "$CONFIG_DIR/scan-paths.conf" \
+    "$(cd -- "$SCRIPT_DIR/.." 2>/dev/null && pwd)/config/scan-paths.conf" \
+    "$HOME/.config/storage-megafix/scan-paths.conf"; do
+    [[ -f "$c" ]] && { CONFIG_FILE="$c"; break; }
+  done
+else
+  [[ -f "$CONFIG_FILE" ]] || die "config not found: $CONFIG_FILE"
+fi
 
 # ---------------------------------------------------------------------------
 # Formatting
@@ -197,6 +215,48 @@ remove_contents() {
 }
 
 is_running() { pgrep -f -- "$1" >/dev/null 2>&1; }
+
+trim() { printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
+
+# Expand ~ and globs, one match per line (compgen keeps spaces in paths).
+cfg_resolve() {
+  local p="$1"
+  case "$p" in
+    "~")   p="$HOME" ;;
+    "~/"*) p="$HOME/${p#\~/}" ;;
+  esac
+  if [[ "$p" == *'*'* || "$p" == *'?'* || "$p" == *'['* ]]; then
+    compgen -G "$p" 2>/dev/null || true
+  else
+    [[ -e "$p" ]] && printf '%s\n' "$p"
+  fi
+}
+
+# Keep the newest N matches of a glob, or the newest N children of one dir.
+remove_keep_newest() {
+  local class="$1" desc="$2" base="$3" keep="$4" allow="${5:-0}"
+  local m tmp n
+  tmp=$(mktemp) || return 0
+  while IFS= read -r m; do
+    [[ -e "$m" ]] && printf '%s\t%s\n' "$(stat -c %Y -- "$m" 2>/dev/null || echo 0)" "$m" >> "$tmp"
+  done < <(cfg_resolve "$base")
+  [[ -s "$tmp" ]] || { rm -f "$tmp"; return 0; }
+
+  # KEEP always applies to the resolved matches themselves. To keep N children
+  # of a directory, write `dir/*` in the config (the glob resolves to children).
+  n=$(wc -l < "$tmp")
+  (( n > keep )) || { rm -f "$tmp"; return 0; }
+
+  while IFS= read -r m; do
+    [[ -e "$m" ]] || continue
+    if [[ -d "$m" ]]; then
+      remove_contents "$class" "$desc" "$m" "$allow"
+    else
+      remove_path "$class" "$desc" "$m" "$allow"
+    fi
+  done < <(sort -t $'\t' -k1,1n "$tmp" | head -n $(( n - keep )) | cut -f2-)
+  rm -f -- "$tmp"
+}
 
 clean_named_caches() {
   local root="$1" desc="$2" d
@@ -464,6 +524,50 @@ do_review() {
   note "Move/archive/compress these manually, or ask me to review them one by one."
 }
 
+do_config() {
+  section "CONFIGURED PATHS (scan-paths.conf)"
+  if [[ -z "$CONFIG_FILE" || ! -f "$CONFIG_FILE" ]]; then
+    warn "no scan-paths.conf found; nothing to do."
+    return 0
+  fi
+  note "config: $(disp_path "$CONFIG_FILE")"
+  note "Only SAFE and REBUILDABLE entries are removed. REVIEW / PROTECTED are never touched."
+
+  local line p cls desc guard keep allow
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%%#*}"; line="$(trim "$line")"
+    [[ -z "$line" ]] && continue
+    IFS='|' read -r p cls desc guard keep allow <<< "$line"
+    p="$(trim "$p")"
+    cls="$(trim "${cls:-REVIEW}")"
+    desc="$(trim "${desc:-$p}")"
+    guard="$(trim "$guard")"
+    keep="$(trim "$keep")"
+    allow="$(trim "$allow")"
+    [[ "$allow" == 1 ]] || allow=0
+    [[ -z "$p" ]] && continue
+    [[ "$cls" == SAFE || "$cls" == REBUILDABLE ]] || continue
+
+    if [[ -n "$guard" ]] && is_running "$guard"; then
+      warn "skipped ($guard is running): $desc"
+      continue
+    fi
+
+    if [[ "$keep" =~ ^[0-9]+$ ]]; then
+      remove_keep_newest "$cls" "$desc" "$p" "$keep" "$allow"
+    else
+      while IFS= read -r m; do
+        [[ -e "$m" ]] || continue
+        if [[ -d "$m" ]]; then
+          remove_contents "$cls" "$desc" "$m" "$allow"
+        else
+          remove_path "$cls" "$desc" "$m" "$allow"
+        fi
+      done < <(cfg_resolve "$p")
+    fi
+  done < "$CONFIG_FILE"
+}
+
 do_custom() {
   section "CUSTOM STEPS"
   local conf="$CONFIG_DIR/custom-steps.conf" cat desc cmd
@@ -505,6 +609,7 @@ Categories:
   trash    empty ~/.local/share/Trash (explicit only)
   review   list big user-data candidates; deletes NOTHING
   custom   run audited lines from config/custom-steps.conf
+  config   clean SAFE / REBUILDABLE entries from config/scan-paths.conf
 EOF
   exit 0
 fi
@@ -524,7 +629,7 @@ fi
 
 for c in "${CATEGORIES[@]}"; do
   case "$c" in
-    caches|dev|steam|system|trash|review|custom) ;;
+    caches|dev|steam|system|trash|review|custom|config) ;;
     *) die "unknown category: $c (try --list)" ;;
   esac
 done
@@ -549,6 +654,7 @@ run_categories() {
       trash)  do_trash ;;
       review) do_review ;;
       custom) do_custom ;;
+      config) do_config ;;
     esac
   done
 }
