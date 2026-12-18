@@ -194,7 +194,7 @@ window#waybar {
 
 #workspaces button {
     padding: 0px 3px;
-    margin: 0px 3px;
+    /* margin: 0px 3px; */
     /* color: #cad3f5; */ /* Catppuccin Text */ /* 6.12.2026 doesnt work idk why - oh button.active is what works*/
     background-color: transparent;
     /* This creates the space for the indicator */
@@ -206,7 +206,7 @@ window#waybar {
 
 /* This targets the window icons ({windows}) specifically */
 #workspaces button label {
-    padding: 0px 2px;
+    /* padding: 0px 0.3px; */
     transition: all 0.3s ease;
 }
 
@@ -244,7 +244,10 @@ window#waybar {
 
 /* Targets the icons specifically within the workspace buttons */
 #workspaces button .taskbar-window {
-    /* padding: 0 4px; */
+    /* padding: 0px 4px0213
+    
+    123
+    */
     /* opacity: 0.6; */ /* Dim inactive windows in the tape */
 }
 

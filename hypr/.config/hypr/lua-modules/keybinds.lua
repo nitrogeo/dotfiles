@@ -9,10 +9,11 @@
 -- manually re=-added these bc grok a chud lol
 
 -- Set programs that you use
-local terminal    = "kitty"
+local terminal    = "kitty --single-instance"
 local fileManager = "dolphin"
 -- local menu        = "hyprlauncher"
-local menu = "rofi -show run"
+local rofiTheme = "~/.config/rofi/launchers/type-1/style-1-catppuccin.rasi"
+local menu = "rofi -show drun -theme " .. rofiTheme
 
 
 -- ############### variables ###############
@@ -422,6 +423,13 @@ hl.bind("ALT + apostrophe", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SIN
 
 -- Toggle $menu with Alt+Space (name must match $menu)
 hl.bind("ALT + SPACE", hl.dsp.exec_cmd("pkill rofi || " .. (menu or "$menu")))
+
+-- alt num keys idk
+-- hl.bind("ALT + 1", hl.dsp.exec_cmd("pkill -x rofi; rofi -show drun -theme " .. rofiTheme))
+-- hl.bind("ALT + 2", hl.dsp.exec_cmd("pkill -x rofi; rofi -show run -theme " .. rofiTheme))
+-- hl.bind("ALT + 3", hl.dsp.exec_cmd("pkill -x rofi; rofi -show filebrowser -theme " .. rofiTheme))
+
+
 -- macos ver lol
 -- hl.bind("CTRL + SPACE", hl.dsp.exec_cmd("pkill rofi || $menu"))
 

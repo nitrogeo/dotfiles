@@ -12,6 +12,7 @@
 
 -- seperate files
 require("lua-modules.monitors")
+require("lua-modules.autostart")
 require("lua-modules.animations")
 require("lua-modules.keybinds")
 require("lua-modules.workspaces")
@@ -119,7 +120,8 @@ hl.config({
         preserve_split = true, -- "You probably want this"
     },
     scrolling = {
-        fullscreen_on_one_column = true,
+        -- NOOO OMG fullscreen on one column is garbage bro; cant resize window if its the only one on the worksapce ughgh
+        fullscreen_on_one_column = false,
         column_width = 0.8,
 
         focus_fit_method = 0,
@@ -129,6 +131,14 @@ hl.config({
 
         -- direction = right,
     },
+    -- master = {
+    --     new_status = "master",
+    -- }
+
+
+    -- When moving focus away from a fullscreen window, Hyprland by default focuses the next monitor. To move the tape instead,
+    -- like niri, see https://wiki.hypr.land/configuring/layouts/scrolling-layout/#layout-handled-fullscreen
+   
 
     decoration = {
         -- rounding       = 10,
@@ -156,7 +166,7 @@ hl.config({
         blur = {
             enabled   = true,
             size      = 3,
-            passes    = 4,
+            passes    = 3,
             -- ^^ 3? idk
             popups    = false,
             vibrancy  = 0.1696,
@@ -188,29 +198,7 @@ hl.config({
 --     rounding    = 0,
 -- })
 
--- See https://wiki.hypr.land/configuring/layouts/dwindle-layout/ for more
-hl.config({
-    dwindle = {
-        preserve_split = true, -- You probably want this
-    },
-})
 
--- See https://wiki.hypr.land/configuring/layouts/master-layout/ for more
-hl.config({
-    master = {
-        new_status = "master",
-    },
-})
-
--- See https://wiki.hypr.land/configuring/layouts/scrolling-layout/ for more
-hl.config({
-    scrolling = {
-        fullscreen_on_one_column = true,
-
-        -- When moving focus away from a fullscreen window, Hyprland by default focuses the next monitor. To move the tape instead,
-        -- like niri, see https://wiki.hypr.land/configuring/layouts/scrolling-layout/#layout-handled-fullscreen
-    },
-})
 
 ----------------
 ----  MISC  ----
@@ -225,6 +213,7 @@ hl.config({
         -- ??
     },
     cursor = {
+        enable_hyprcursor = false,
         inactive_timeout = 7;
 
         -- no_warps = true,
@@ -371,6 +360,13 @@ hl.window_rule({
 --     no_anim = true,
 -- })
 -- overlayLayerRule:set_enabled(false)
+
+hl.layer_rule({
+    name = "waybar-blur",
+    match = { namespace = "^waybar$" },
+    blur = true,
+    ignore_alpha = 0,
+})
 
 -- Hyprland-run windowrule
 hl.window_rule({

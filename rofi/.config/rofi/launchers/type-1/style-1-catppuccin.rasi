@@ -1,0 +1,19 @@
+/* Keep the original type-1 layout; override its palette and launcher modes here. */
+@import "style-1.rasi"
+
+configuration {
+    show-icons:                 true;
+    icon-theme:                 "Papirus";
+    display-drun:               " Apps (Alt+1)";
+    display-run:                " Run (Alt+2)";
+    display-filebrowser:        " Files (Alt+3)";
+}
+
+* {
+    background:                 #24273a;
+    background-alt:             #363a4f;
+    foreground:                 #cad3f5;
+    selected:                   #f5bde6;
+    active:                     #8aadf4;
+    urgent:                     #ed8796;
+}
