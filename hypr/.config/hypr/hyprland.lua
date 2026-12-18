@@ -127,7 +127,7 @@ hl.config({
         focus_fit_method = 0,
         follow_focus = true,
         follow_min_visible = 0.5,
-        explicit_column_widths = "0.5,0.67,0.7,0.8,1.0"
+        explicit_column_widths = "0.5,0.67,0.7,0.8,0.9,0.95,1.0"
 
         -- direction = right,
     },
