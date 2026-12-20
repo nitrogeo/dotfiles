@@ -216,7 +216,7 @@ hl.config({
         enable_hyprcursor = false,
         inactive_timeout = 7;
 
-        -- no_warps = true,
+        no_warps = true,
         -- no_hardware_cursors = true,
     }
 })

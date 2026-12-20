@@ -69,7 +69,11 @@
       "icon-size": 16,
       // "icon-theme": "Flat-Remix-Blue-Dark",
       "orientation": "horizontal",
-      "on-click-window": "~/.config/waybar/scripts/focus-window.sh {address} {button}"
+      
+      // old .conf syntax
+      // "on-click-window": "~/.config/waybar/scripts/focus-window.sh {address} {button}"
+      // new lua ver
+      "on-click-window": "lua ~/.config/waybar/scripts/lua-focus-window.lua {address} {button}"
     
     }
   },

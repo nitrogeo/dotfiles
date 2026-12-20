@@ -633,6 +633,11 @@ hl.bind(mainMod .. " + SHIFT + comma", hl.dsp.layout("swapcol l"))
 -- resize current column
 hl.bind(mainMod .. " + equal", hl.dsp.layout("colresize +0.1"))
 hl.bind(mainMod .. " + minus", hl.dsp.layout("colresize -0.1"))
+
+-- one hand keybind
+hl.bind(" CTRL + ALT + equal", hl.dsp.layout("colresize +0.1"))
+hl.bind(" CTRL + ALT + minus", hl.dsp.layout("colresize -0.1"))
+
 -- hl.bind(mainMod .. " + c", hl.dsp.layout("colresize +conf"))      -- cycle to next preset width
 -- hl.bind(mainMod .. " + x", hl.dsp.layout("colresize -conf"))      -- cycle backward
 hl.bind(mainMod .. " + SHIFT + equal", hl.dsp.layout("colresize +conf")) -- cycle to next preset width
