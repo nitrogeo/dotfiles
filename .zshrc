@@ -106,6 +106,11 @@ alias trash="echo 'echoing \`du -sh ~/.local/share/Trash\`...' && echo '======' 
 # 12.04.2026
 alias b="echo 'running btop...' && btop"
 
+# 12.25.2026
+alias nethelp="sudo systemctl restart iwd
+sleep 1
+sudo systemctl restart NetworkManager"
+
 # ############################## AUTOSUGGESTIONS #########################
 
 bindkey '^I' autosuggest-accept

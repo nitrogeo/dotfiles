@@ -7,7 +7,8 @@ hl.monitor({
     output = "eDP-1",
     mode = "preferred",
     position = "0x0",
-    scale = 1.0
+    scale = 1.0,
+    -- transform = 1 -- Use 1 for 90 degrees, or 3 for 270 degrees
 })
 
 hl.monitor({

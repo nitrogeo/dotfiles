@@ -313,6 +313,12 @@ hl.device({
     clickfinger_behavior = false;
 })
 
+-- Hyprland clears runtime hl.device() overrides on reload, which turns the
+-- touchpad back on. Clear the toggle script's saved state so it stays in sync.
+hl.on("config.reloaded", function()
+    hl.exec_cmd("rm -f /tmp/touchpad_state")
+end)
+
 
 
 ---------------------

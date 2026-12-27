@@ -106,6 +106,18 @@
           ]
         }
       ]
+    },
+    {
+      "host": "192.168.4.131",
+      "username": "nitro",
+      "args": [],
+      "projects": [
+        {
+          "paths": [
+            "/home/nitro/dev/nitrox-homepage-combined"
+          ]
+        }
+      ]
     }
   ],
   "tab_bar": {
@@ -180,7 +192,9 @@
     "dock": "right",
   },
   "agent": {
-    "sidebar_side": "left",
+    "threads_sidebar": {
+      "position": "left"
+    },
     "show_turn_stats": true,
     "use_modifier_to_send": true,
     "dock": "left",
@@ -220,7 +234,7 @@
   "theme": {
     "mode": "dark",
     "light": "One Light",
-    "dark": "Bearded Theme HC Minuit",
+    "dark": "Bearded Theme HC Wonderland Wood",
   },
   // "git.add_all_on_commit": true,
 }
