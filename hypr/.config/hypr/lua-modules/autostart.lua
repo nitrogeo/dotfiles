@@ -94,6 +94,8 @@ hl.on("hyprland.start", function()
     -- ie-r color picker
     hl.exec_cmd("ie-r")
 
+    -- blip // 12.30.2026
+    hl.exec_cmd("blip --background")
 
     -------------------------
     -- SCRIPTS -------------

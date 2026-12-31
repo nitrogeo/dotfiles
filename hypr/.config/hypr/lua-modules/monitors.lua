@@ -14,7 +14,7 @@ hl.monitor({
 hl.monitor({
     output = "HDMI-A-1",
     mode = "preferred",
-    position = "auto-center-right",
+    position = "auto-center-left",
     scale = 1.0
 })
 
